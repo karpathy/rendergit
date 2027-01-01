@@ -5,6 +5,7 @@ Flatten a GitHub repo into a single static HTML page for fast skimming and Ctrl+
 
 from __future__ import annotations
 import argparse
+import codecs
 import html
 import os
 import pathlib
@@ -84,9 +85,11 @@ def looks_binary(path: pathlib.Path) -> bool:
             chunk = f.read(8192)
         if b"\x00" in chunk:
             return True
-        # Heuristic: try UTF-8 decode; if it hard-fails, likely binary
+        # Heuristic: try UTF-8 decode; if it hard-fails, likely binary.
+        # Use an incremental decoder with final=False so a valid multi-byte
+        # UTF-8 character straddling the 8192-byte boundary does not fail.
         try:
-            chunk.decode("utf-8")
+            codecs.getincrementaldecoder("utf-8")().decode(chunk, final=False)
         except UnicodeDecodeError:
             return True
         return False
@@ -133,7 +136,7 @@ def generate_tree_fallback(root: pathlib.Path) -> str:
             last = i == len(entries) - 1
             branch = "└── " if last else "├── "
             lines.append(prefix + branch + e.name)
-            if e.is_dir():
+            if e.is_dir() and not e.is_symlink():
                 extension = "    " if last else "│   "
                 walk(e, prefix + extension)
 
